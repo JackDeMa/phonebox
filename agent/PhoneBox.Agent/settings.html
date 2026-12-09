@@ -1340,24 +1340,24 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="row"><button class="btn primary" id="lanPair" data-i18n="s.wifi.pair">Pair a phone over Wi-Fi</button><button class="btn" id="lanRegen" data-i18n="s.wifi.newKey">New key (unpair phones)</button><span class="hint" id="lanStatus"></span></div>
       </div>
       <div class="card" id="safeModeCard" data-status="safeMode.enabled" data-area="system">
-        <h3 data-i18n="s.safe.title">Safe Mode</h3>
-        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="safeModeOn" data-bind="safeMode.enabled"><span></span></label> <b data-i18n="s.safe.enable">Safe Mode (recommended)</b></div>
-        <p class="safe-warn" data-i18n="s.safe.hint">While Safe Mode is on, automatic updates stay off, and the phone needs a permission of its own for each kind of information it reads from this computer and for each command.</p>
-        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="safeMode.notifyDesktop"><span></span></label> <span data-i18n="s.safe.notifyDesktop">Notify on this computer when a command is blocked</span></div>
-        <div class="row" style="margin-bottom:10px"><label class="switch"><input type="checkbox" data-bind="safeMode.notifyPhone"><span></span></label> <span data-i18n="s.safe.notifyPhone">Notify on the phone when a command is blocked</span></div>
-        <div class="row"><a class="btn" href="#permissions" data-i18n="s.safe.open">Open Permissions</a><span class="hint" id="safeModeState"></span></div>
+        <h3 data-sm="s.safe.title">Safe Mode</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="safeModeOn" data-bind="safeMode.enabled"><span></span></label> <b data-sm="s.safe.enable">Safe Mode (recommended)</b></div>
+        <p class="safe-warn" data-sm="s.safe.hint">While Safe Mode is on, automatic updates stay off, and the phone needs a permission of its own for each kind of information it reads from this computer and for each command.</p>
+        <div class="row" style="margin-bottom:6px"><label class="switch"><input type="checkbox" data-bind="safeMode.notifyDesktop"><span></span></label> <span data-sm="s.safe.notifyDesktop">Notify on this computer when a command is blocked</span></div>
+        <div class="row" style="margin-bottom:10px"><label class="switch"><input type="checkbox" data-bind="safeMode.notifyPhone"><span></span></label> <span data-sm="s.safe.notifyPhone">Notify on the phone when a command is blocked</span></div>
+        <div class="row"><a class="btn" href="#permissions" data-sm="s.safe.open">Open Permissions</a><span class="hint" id="safeModeState"></span></div>
       </div>
       <div class="card" data-status="updates.auto" data-area="system">
         <h3 data-i18n="s.updates.title">Updates</h3>
-        <p class="safe-warn" id="updSafeNote" hidden data-i18n="s.safe.updatesLocked">Safe Mode is on: new releases are never installed automatically.</p>
+        <p class="safe-warn" id="updSafeNote" hidden data-sm="s.safe.updatesLocked">Safe Mode is on: new releases are never installed automatically.</p>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" id="updAuto" data-bind="updates.auto"><span></span></label> <span data-i18n="s.updates.auto">Install new releases automatically</span></div>
         <div class="field" style="margin:4px 0 10px">
-          <label data-i18n="s.upd.source">Where updates come from</label>
+          <label data-sm="s.upd.source">Where updates come from</label>
           <div class="row"><label class="row" style="gap:6px"><input type="radio" name="updSource" id="updSourceOriginal" value="original"> <span id="updSourceOriginalLbl"></span></label></div>
-          <div class="row"><label class="row" style="gap:6px"><input type="radio" name="updSource" id="updSourceCustom" value="custom"> <span data-i18n="s.upd.sourceCustom">Another GitHub repository (a fork)</span></label></div>
-          <div class="field" id="updRepoField" style="margin-top:6px"><label for="updRepoInput" data-i18n="s.upd.repoLabel">Repository (owner/name)</label>
+          <div class="row"><label class="row" style="gap:6px"><input type="radio" name="updSource" id="updSourceCustom" value="custom"> <span data-sm="s.upd.sourceCustom">Another GitHub repository (a fork)</span></label></div>
+          <div class="field" id="updRepoField" style="margin-top:6px"><label for="updRepoInput" data-sm="s.upd.repoLabel">Repository (owner/name)</label>
             <input type="text" id="updRepoInput" placeholder="owner/phonebox" spellcheck="false" autocomplete="off"></div>
-          <p class="hint" style="margin:6px 0 0" data-i18n="s.upd.repoHint">Updates are the releases published in that repository.</p>
+          <p class="hint" style="margin:6px 0 0" data-sm="s.upd.repoHint">Updates are the releases published in that repository.</p>
         </div>
         <p class="hint" style="margin:0 0 12px"><span data-i18n="s.upd.checksBefore">Checks</span> <span id="updRepo"></span> <span data-i18n="s.upd.checksAfter">on GitHub every 6 hours. The phone app is installed over USB without a prompt on the phone; the agent replaces its own files and restarts.</span></p>
         <dl id="updInfo"></dl>
@@ -1366,17 +1366,17 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
     </section>
 
     <section id="permissions">
-      <h2 data-i18n="s.nav.permissions">Permissions</h2>
-      <p class="lead" data-i18n="s.perm.lead">Everything the phone may read from this computer and every command it may run.</p>
-      <p class="safe-warn" id="permOffNote" hidden data-i18n="s.perm.offNote">Safe Mode is off: nothing below is enforced right now.</p>
+      <h2 data-sm="s.nav.permissions">Permissions</h2>
+      <p class="lead" data-sm="s.perm.lead">Everything the phone may read from this computer and every command it may run.</p>
+      <p class="safe-warn" id="permOffNote" hidden data-sm="s.perm.offNote">Safe Mode is off: nothing below is enforced right now.</p>
       <div class="card">
-        <h3 data-i18n="s.perm.commands">Commands</h3>
-        <p class="hint" style="margin:0 0 10px" data-i18n="s.perm.cmdHint">Actions that run on this computer.</p>
+        <h3 data-sm="s.perm.commands">Commands</h3>
+        <p class="hint" style="margin:0 0 10px" data-sm="s.perm.cmdHint">Actions that run on this computer.</p>
         <div class="perm-list" id="permCommands"></div>
       </div>
       <div class="card">
-        <h3 data-i18n="s.perm.data">Access to data</h3>
-        <p class="hint" style="margin:0 0 10px" data-i18n="s.perm.dataHint">Information sent from this computer to the phone.</p>
+        <h3 data-sm="s.perm.data">Access to data</h3>
+        <p class="hint" style="margin:0 0 10px" data-sm="s.perm.dataHint">Information sent from this computer to the phone.</p>
         <div class="perm-list" id="permData"></div>
       </div>
     </section>
@@ -1464,7 +1464,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-microphone-mute.js"></script>
 <script src="../panel/locale-zz-pet.js"></script>
 <script src="../panel/locale-zz-spotify.js"></script>
-<script src="../panel/locale-zz-safemode.js"></script>
+<script src="../panel/safemode-text.js"></script>
 <script src="../panel/locale-zz-phone-oled.js"></script>
 <script src="../panel/locale-zz-screen-camera.js"></script>
 <script src="../panel/i18n.js"></script>
@@ -5805,7 +5805,7 @@ function bindForm() {
       // Safe Mode: turning it off asks first, once (a checkbox fires both input and change)
       if (p === 'safeMode.enabled' && !el.checked) {
         if (ev?.type === 'input') return;
-        if (!confirm(t('s.safe.warnOff'))) { el.checked = true; return; }
+        if (!confirm(sm('s.safe.warnOff'))) { el.checked = true; return; }
       }
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (type === 'num') val = parseFloat(val);
@@ -6171,9 +6171,19 @@ function renderUpdate(u) {
   $('updState').textContent = s.error ? s.error : s.state !== 'idle' ? s.state + '…' : '';
 }
 // ---------------------------------------------------------------- Safe Mode and Settings › Permissions
+// its own small dictionary (safemode-text.js): English and Italian, English for every other language
+function sm(key, vars) {
+  const D = window.PhoneBoxSafeModeText || {};
+  const lang = window.PhoneBoxI18n?.getLang?.() || 'en';
+  let text = D[lang]?.[key] ?? D[lang.split('-')[0]]?.[key] ?? D.en?.[key] ?? key;
+  for (const [k, v] of Object.entries(vars || {})) text = text.split(`{${k}}`).join(v == null ? '' : String(v));
+  return text;
+}
+function applySmText() { document.querySelectorAll('[data-sm]').forEach((el) => { el.textContent = sm(el.dataset.sm); }); }
 const ORIGINAL_REPO = 'ersinkoc/phonebox';
 let updSourceCustomPicked = false;
 function renderSafeMode() {
+  applySmText();
   if (!cfg) return;
   const on = cfg.safeMode?.enabled !== false;
   // with Safe Mode on the switch shows what happens (nothing installs by itself), not the stored wish underneath
@@ -6183,7 +6193,7 @@ function renderSafeMode() {
   $('updSafeNote').hidden = !on;
   $('permOffNote').hidden = on;
   const repo = cfg.updates?.repo || ORIGINAL_REPO;
-  $('updSourceOriginalLbl').textContent = t('s.upd.sourceOriginal', { repo: ORIGINAL_REPO });
+  $('updSourceOriginalLbl').textContent = sm('s.upd.sourceOriginal', { repo: ORIGINAL_REPO });
   const custom = repo !== ORIGINAL_REPO || updSourceCustomPicked;
   $('updSourceOriginal').checked = !custom;
   $('updSourceCustom').checked = custom;
@@ -6203,15 +6213,15 @@ $('updRepoInput').oninput = () => { setPath(cfg, 'updates.repo', $('updRepoInput
 function renderSafePending(n) {
   const pill = $('safePending');
   pill.hidden = !n;
-  pill.textContent = n ? '⚠ ' + t('s.safe.pending', { n }) : '';
+  pill.textContent = n ? '⚠ ' + sm('s.safe.pending', { n }) : '';
   const state = $('safeModeState');
-  if (state) state.textContent = n ? t('s.safe.pending', { n }) : '';
+  if (state) state.textContent = n ? sm('s.safe.pending', { n }) : '';
 }
 
 // a permission's label in the page's language when there is a translation: a label with a detail after ": " keeps it
 function permLabel(p) {
   if (!p.key) return p.label;
-  const tr = t(p.key);
+  const tr = sm(p.key);
   if (tr === p.key) return p.label;
   const i = p.label.indexOf(': ');
   return p.kind === 'command' && i > 0 && !p.label.startsWith('Control Deck') ? tr + ': ' + p.label.slice(i + 2)
@@ -6220,6 +6230,7 @@ function permLabel(p) {
 
 let permVersion = -1;
 async function loadPermissions() {
+  applySmText();
   let data;
   try { data = await (await fetch('/api/safemode')).json(); } catch (_) { return; }
   permVersion = data.version;
@@ -6243,8 +6254,8 @@ function drawPermissions(host, list) {
     input.onchange = async () => {
       if (input.checked) {
         const ask = p.kind === 'command'
-          ? t('s.perm.confirmCmd', { label: permLabel(p), detail: p.detail || '' })
-          : t('s.perm.confirmData', { label: permLabel(p) });
+          ? sm('s.perm.confirmCmd', { label: permLabel(p), detail: p.detail || '' })
+          : sm('s.perm.confirmData', { label: permLabel(p) });
         if (!confirm(ask)) { input.checked = false; return; }
       }
       const res = await fetch('/api/safemode/permission', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -6252,14 +6263,14 @@ function drawPermissions(host, list) {
       if (!res.ok) toast((await res.json().catch(() => ({}))).error || 'Error', true);
       loadPermissions();
     };
-    const meta = p.granted ? t('s.perm.allowed')
-      : blocked ? t('s.perm.blocked', { n: p.blocked, when: new Date(p.lastBlocked).toLocaleString() })
-      : t('s.perm.notRequested');
+    const meta = p.granted ? sm('s.perm.allowed')
+      : blocked ? sm('s.perm.blocked', { n: p.blocked, when: new Date(p.lastBlocked).toLocaleString() })
+      : sm('s.perm.notRequested');
     const forget = p.stored && !p.granted
       ? h('button', { class: 'btn sm', type: 'button', onclick: async () => {
           await fetch('/api/safemode/permission?id=' + encodeURIComponent(p.id), { method: 'DELETE' });
           loadPermissions();
-        } }, t('s.perm.forget'))
+        } }, sm('s.perm.forget'))
       : null;
     return h('div', { class: 'perm-row' + (blocked ? ' blocked' : p.granted ? ' granted' : ''), 'data-perm': p.id },
       h('label', { class: 'switch' }, input, h('span')),
@@ -6269,7 +6280,7 @@ function drawPermissions(host, list) {
         h('div', { class: 'perm-meta' }, meta + ' · ' + p.id)),
       forget);
   });
-  $(host).replaceChildren(...(rows.length ? rows : [h('p', { class: 'hint' }, t('s.perm.empty'))]));
+  $(host).replaceChildren(...(rows.length ? rows : [h('p', { class: 'hint' }, sm('s.perm.empty'))]));
 }
 
 // the header's badge, and the open Permissions page, follow what the agent blocks while this page is open
@@ -6865,7 +6876,7 @@ function buildIndex({ keepView = false } = {}) {
     host.append(group);
   }
   const { group: rest, items } = indexGroup('more', t('s.idx.more'), true);
-  for (const id of LEGACY_ROWS) items.append(indexRow('#' + id, '', t('s.nav.' + id)));
+  for (const id of LEGACY_ROWS) items.append(indexRow('#' + id, '', id === 'permissions' ? sm('s.nav.permissions') : t('s.nav.' + id)));
   host.append(rest);
   refreshIndexStatus();
   filterIndex(query);

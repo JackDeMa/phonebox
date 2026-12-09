@@ -798,13 +798,13 @@ app.MapPost("/api/refresh", (bool? reload, PushStore push) =>
 });
 
 // ---------------------------------------------------------------- phone panel API
-object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? device = null)
+object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? device = null, bool safeFilter = true)
 {
     var upd = sp.GetRequiredService<UpdateService>();
     var push = sp.GetRequiredService<PushStore>();
     // Safe Mode: each kind of data goes out only with its permission (a field left out reads as "no data" on the phone)
     var safe = sp.GetRequiredService<SafeModeGate>();
-    bool May(string data) => safe.Allow(SafeModeRules.DataOf(data), notify: false);
+    bool May(string data) => !safeFilter || safe.Allow(SafeModeRules.DataOf(data), notify: false);
     var mayMedia = May("media");
     var mayAudio = May("audio");
     return new
@@ -1214,8 +1214,12 @@ app.MapPost("/api/rules/pause", (int? minutes, RuleEngine rules) =>
     return Results.Ok(new { pausedUntil = rules.PausedUntil() });
 });
 
+// Safe Mode filters what goes to the phone; the local port (the settings page's preview, this computer's own programs) is
+// this computer itself and gets the whole state
+bool FromPhonePort(HttpContext ctx) => ctx.Connection.LocalPort == usb.Port || (activeLanPort is { } lp && ctx.Connection.LocalPort == lp);
 app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
-    Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString())));
+    Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString(),
+        safeFilter: FromPhonePort(ctx))));
 
 // Live stream (server-sent events) for the phone: "state" every second, "event" as soon as one happens, "work" when it
 // changes. The Android shell keeps one connection open instead of polling; the panel falls back to polling without it.
@@ -1223,6 +1227,7 @@ app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
 // Everything State() reads is a singleton, so the root provider will do.
 var stateFrames = new StateFrameCache(() => State(app.Services, null), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 var iosStateFrames = new StateFrameCache(() => State(app.Services, null, includeAndroid: false), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+var localStateFrames = new StateFrameCache(() => State(app.Services, null, safeFilter: false), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor sessions, GitHubMonitor gh, SpectrumAnalyzer spectrum,
     IHostApplicationLifetime life, ILogger<Program> log) =>
 {
@@ -1232,7 +1237,8 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     var ct = linked.Token;
     var isPhone = ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
     var device = ctx.Request.Headers["X-PhoneBox-Device"].ToString();
-    var frames = RequestGate.IsIosApp(ctx.Request.Headers) ? iosStateFrames : stateFrames;
+    var phonePort = FromPhonePort(ctx);
+    var frames = !phonePort ? localStateFrames : RequestGate.IsIosApp(ctx.Request.Headers) ? iosStateFrames : stateFrames;
     var via = ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == Port ? "local" : "Wi-Fi";
     log.LogInformation("live stream opened ({Who}, {Via})", isPhone ? "phone" : "other client", via);
     ctx.Response.ContentType = "text/event-stream";
@@ -1275,7 +1281,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
             if (tickDue)
             {
                 // Safe Mode: the AI sessions only with their permission
-                if (tick++ % 2 == 0 && app.Services.GetRequiredService<SafeModeGate>().Allow(SafeModeRules.DataOf("ai-sessions"), notify: false))
+                if (tick++ % 2 == 0 && (!phonePort || app.Services.GetRequiredService<SafeModeGate>().Allow(SafeModeRules.DataOf("ai-sessions"), notify: false)))
                 {
                     var work = WorkFeed.Build(sessions, gh, configStore.Get().WorkBuddy, WorkBuddyHook.InstalledCached());
                     var json = JsonSerializer.Serialize(work, opts);

@@ -808,8 +808,13 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
     // Safe Mode: each kind of data goes out only with its permission (a field left out reads as "no data" on the phone)
     var safe = sp.GetRequiredService<SafeModeGate>();
     bool May(string data) => !safeFilter || safe.Allow(SafeModeRules.DataOf(data), notify: false);
-    var mayMedia = May("media");
+    // a field with nothing to send (OBS not connected, nothing playing) asks for no permission: only data that would
+    // actually leave this computer is gated, so Settings › Permissions lists what the phone could really receive
+    var deck = sp.GetRequiredService<ControlDeck>();
+    var playing = deck.EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek());
+    var mayMedia = playing is not null && May("media");
     var mayAudio = May("audio");
+    var obsNow = sp.GetRequiredService<ObsMonitor>().Snapshot();
     return new
     {
         update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null,
@@ -822,15 +827,15 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         events = ev is { } since ? push.Since(since).Where(e => e.Reaches(device)).ToList() : [],
         pc = May("system") ? sp.GetRequiredService<SystemMonitor>().Snapshot() : null,
         // the last reading only: a widget that shows the media asks for fresh ones through GET /api/media (#523)
-        media = mayMedia ? sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()) : null,
+        media = mayMedia ? playing : null,
         audio = mayAudio ? sp.GetRequiredService<AudioControl>().Snapshot() : null,
         // the playing app's own volume for Now Playing (null: no mixer session of its own, the row shows `audio`)
-        mediaAudio = mayMedia && mayAudio ? sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())) : null,
+        mediaAudio = mayMedia && mayAudio ? deck.MediaAppAudio(playing) : null,
         ping = May("network") ? sp.GetRequiredService<PingMonitor>().Snapshot() : null,
         rules = sp.GetRequiredService<RuleEngine>().Active(),
         rulesPaused = sp.GetRequiredService<RuleEngine>().PausedUntil(),
         privacy = May("privacy") ? sp.GetRequiredService<PrivacyMonitor>().Snapshot() : null,
-        obs = May("obs") && sp.GetRequiredService<ObsMonitor>().Snapshot() is { Connected: true } o ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
+        obs = obsNow is { Connected: true } o && May("obs") ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
         toggles = Shortcuts.States(sp.GetRequiredService<ConfigStore>().Get(), push, sp.GetRequiredService<AudioControl>()),
         cycles = Shortcuts.CycleStates(sp.GetRequiredService<ConfigStore>().Get()),
         phoneMic = sp.GetRequiredService<PhoneMic>().PhoneState(),

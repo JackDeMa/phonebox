@@ -89,6 +89,13 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log)
                 : $"the phone was last seen {Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - seen) / 1000} s ago");
             return null;
         }
+        // Safe Mode: a prompt names the command an AI agent wants to run; it goes to the phone only with that permission,
+        // and without it the agent asks in its own window at once instead of waiting for a phone that cannot answer
+        if (SafeModeGate.Current is { } safe && !safe.Allow(SafeModeRules.DataOf("ai-approvals")))
+        {
+            Skipped(a.Source, "Safe Mode does not allow AI agents' permission prompts on the phone");
+            return null;
+        }
         if (a.ExpiresAt <= _clock.GetUtcNow().ToUnixTimeMilliseconds()) return null;
         var pending = new Pending(a, new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously));
         _pending[a.Id] = pending;

@@ -47,8 +47,15 @@ public static class Shortcuts
         return RunCore(cfg, sc, log, push, audio, 0, number);
     }
 
+    /// <summary>How a run that Safe Mode refused begins: the phone is told it as it is (see Program.HintOrGeneric).</summary>
+    internal const string SafeModeRefusal = "Blocked by Safe Mode: ";
+
     private static string? RunCore(AgentConfig? cfg, Shortcut sc, ILogger log, PushStore? push, AudioControl? audio, int depth, CheckedValue? number = null)
     {
+        // Safe Mode: every shortcut needs its own permission, whoever runs it (the phone, a rule, a macro or cycle step,
+        // the Control Deck, the charge guard); a macro's inner shortcuts are checked one by one as they come
+        if (SafeModeGate.Current is { } safe && !safe.Allow(SafeModeRules.ForShortcut(sc)))
+            return $"{SafeModeRefusal}allow \"{(string.IsNullOrWhiteSpace(sc.Label) ? sc.Id : sc.Label)}\" in Settings › Permissions";
         if (!sc.Toggle) return Execute(sc, log, cfg, depth, push, audio, number);
         if (number is not null) return "an on / off key takes no value";
         var on = State(sc, push, audio) ?? false;

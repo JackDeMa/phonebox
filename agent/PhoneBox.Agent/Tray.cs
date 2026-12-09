@@ -130,6 +130,12 @@ public sealed class Tray : IHostedService
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => OpenUrl(SettingsUrl);
+        // Safe Mode: a blocked command shows as a balloon from the tray icon; a click on it opens Settings › Permissions
+        _icon.BalloonTipClicked += (_, _) => OpenUrl(SettingsUrl.TrimEnd('/') + "/#permissions");
+        SafeModeGate.DesktopNotifier = (title, text) =>
+        {
+            try { host.BeginInvoke(() => _icon?.ShowBalloonTip(8000, title, text, ToolTipIcon.Warning)); } catch { }
+        };
         _adb.StateChanged += () =>
         {
             try { host.BeginInvoke(() => _icon.Text = Tooltip(UiCulture())); } catch { }

@@ -44,6 +44,8 @@ public sealed class AgentConfig
     public DisplayConfig Display { get; set; } = new();
     public LanConfig Lan { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();
+    /// <summary>Settings › General › Safe Mode (on by default): see SafeModeGate.</summary>
+    public SafeModeConfig SafeMode { get; set; } = new();
     public ClaudeConfig Claude { get; set; } = new();
     /// <summary>Symbols for the Stocks widget watchlist.</summary>
     public List<string> Stocks { get; set; } = [];
@@ -500,7 +502,23 @@ public sealed class UpdateConfig
 {
     /// <summary>Install new GitHub releases automatically (phone app over USB, agent in place).</summary>
     public bool Auto { get; set; } = true;
-    public string Repo { get; set; } = "ersinkoc/phonebox";
+    public string Repo { get; set; } = OriginalRepo;
+
+    /// <summary>The project's own repository; Settings › Updates may name another one (a fork) instead.</summary>
+    public const string OriginalRepo = "ersinkoc/phonebox";
+
+    /// <summary>"owner/name" as GitHub spells it, or the original repository for anything else (a URL is reduced to its owner/name).</summary>
+    public static string NormalizeRepo(string? repo)
+    {
+        var r = (repo ?? "").Trim();
+        if (r.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) r = r["https://github.com/".Length..];
+        r = r.Trim('/');
+        if (r.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) r = r[..^4];
+        return System.Text.RegularExpressions.Regex.IsMatch(r, "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$") && !r.Contains("..") ? r : OriginalRepo;
+    }
+
+    /// <summary>Whether new releases install by themselves: never while Safe Mode is on.</summary>
+    public static bool AutoInstall(AgentConfig cfg) => cfg.Updates.Auto && !cfg.SafeMode.Enabled;
 }
 
 public sealed class ClaudeConfig
@@ -1390,7 +1408,9 @@ public sealed partial class ConfigStore(string path)
         c.Vibe.TimeoutSec = Math.Clamp(c.Vibe.TimeoutSec, 10, 3600);
         c.OpenCode.AlwaysCountdownSec = Math.Clamp(c.OpenCode.AlwaysCountdownSec, 0, 60);
         c.WorkBuddy.AlwaysCountdownSec = Math.Clamp(c.WorkBuddy.AlwaysCountdownSec, 0, 60);
-        if (string.IsNullOrWhiteSpace(c.Updates.Repo)) c.Updates.Repo = "ersinkoc/phonebox";
+        c.SafeMode ??= new(); // a hand-edited "safeMode": null keeps Safe Mode on
+        c.Updates ??= new();
+        c.Updates.Repo = UpdateConfig.NormalizeRepo(c.Updates.Repo);
         c.Lan.Port = Math.Clamp(c.Lan.Port, 1024, 65535);
         if (string.IsNullOrWhiteSpace(c.Lan.Token)) c.Lan.Token = NewToken();
         if (string.IsNullOrWhiteSpace(c.Lan.WebhookToken)) c.Lan.WebhookToken = NewToken();

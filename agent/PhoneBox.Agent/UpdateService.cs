@@ -115,8 +115,9 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
             }
             // an automatic agent update goes first: an APK download holds the same gate for minutes and must not
             // hold up the agent's own update when no phone is waiting on it (#1274)
-            if (cfg.Get().Updates.Auto) await ApplyAsync(ct, automatic: true);
-            if (Status().AppUpdate) await PrefetchPhoneApkAsync(ct);
+            if (UpdateConfig.AutoInstall(cfg.Get())) await ApplyAsync(ct, automatic: true);
+            // Safe Mode: nothing is downloaded by itself either; Update now in the settings still works
+            if (!cfg.Get().SafeMode.Enabled && Status().AppUpdate) await PrefetchPhoneApkAsync(ct);
             await Task.Delay(TimeSpan.FromMinutes(1), ct);
         }
     }

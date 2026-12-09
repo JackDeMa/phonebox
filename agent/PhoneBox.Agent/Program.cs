@@ -127,6 +127,9 @@ if (OperatingSystem.IsMacOS())
 if (OperatingSystem.IsLinux()) builder.Services.AddHostedService<SessionEnvironment>();
 #endif
 builder.Services.AddSingleton<CommandRunner>();
+// Safe Mode's permissions (permissions.json next to config.json); see SafeModeGate
+builder.Services.AddSingleton(sp => new SafeModeGate(Path.Combine(configDir, "permissions.json"), () => configStore.Get().SafeMode,
+    sp.GetRequiredService<ILogger<SafeModeGate>>()));
 builder.Services.AddSingleton<ApprovalStore>();
 builder.Services.AddSingleton<CopilotApprovals>();
 builder.Services.AddSingleton<HomeAssistant>();
@@ -214,6 +217,21 @@ if (portProblem is "in-use" or "reserved")
 {
     // the phone acts on it through a shortcut command and reads it in /api/state (see PhoneDevices)
     PhoneDevices.Mic = app.Services.GetRequiredService<PhoneMic>();
+}
+var safeMode = app.Services.GetRequiredService<SafeModeGate>();
+{
+    SafeModeGate.Current = safeMode;
+    var safePush = app.Services.GetRequiredService<PushStore>();
+    safeMode.PhoneNotifier = (title, text) => safePush.Emit("notify", JsonSerializer.SerializeToElement(new { title, text, level = "warn" }));
+#if !WINDOWS
+    // Windows shows it as a balloon from the tray icon (Tray.cs); elsewhere notify-send or the macOS notification center
+    SafeModeGate.DesktopNotifier ??= (title, text) => _ = OperatingSystem.IsMacOS()
+        ? new OsaScriptNotifier().PostAsync(title, "", text, null, null, CancellationToken.None)
+        : OsaScriptNotifier.Run("notify-send", ["-a", "PhoneBox", title, text], 5000, CancellationToken.None);
+#endif
+    app.Lifetime.ApplicationStopping.Register(safeMode.Flush);
+    if (configStore.Get().SafeMode.Enabled)
+        app.Logger.LogInformation("Safe Mode is on: automatic updates are off, and the phone needs a permission for each kind of data and each command");
 }
 
 var adbReverse = app.Services.GetRequiredService<AdbReverse>();
@@ -347,6 +365,28 @@ app.UseWebSockets();
 app.UseRouting();
 app.Use(gate.InvokeAsync);
 
+// Safe Mode: a request from the phone (its USB tunnel or the Wi-Fi port, the ports RequestGate has just let it through)
+// reaches its endpoint only with the permission it needs. The local port is the settings page on this computer.
+app.Use(async (ctx, next) =>
+{
+    var port = ctx.Connection.LocalPort;
+    var fromPhone = port == usb.Port || (activeLanPort is { } wifiPort && port == wifiPort);
+    if (fromPhone && safeMode.Enabled
+        && SafeModeRules.Classify(ctx.Request.Method, ctx.Request.Path.Value ?? "", q => ctx.Request.Query[q].FirstOrDefault(), configStore.Get()) is { } wanted
+        && !safeMode.Allow(wanted))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            error = $"Blocked by Safe Mode: allow \"{wanted.Label}\" in Settings › Permissions on the computer.",
+            safeMode = true,
+            permission = wanted.Id,
+        });
+        return;
+    }
+    await next(ctx);
+});
+
 app.Map("/api/trackpad", TrackpadHandler.HandleEndpoint);
 
 // ---------------------------------------------------------------- Wi-Fi pairing (local / USB only)
@@ -420,7 +460,34 @@ app.MapGet("/api/lan", (ConfigStore cfg) => Results.Json(new
 }));
 
 app.MapGet("/api/update", (UpdateService upd, ConfigStore cfg, HttpRequest req) =>
-    Results.Json(new { status = upd.Status(!RequestGate.IsIosApp(req.Headers)), auto = cfg.Get().Updates.Auto, installed = UpdateService.CanUpdateAgent }));
+    Results.Json(new { status = upd.Status(!RequestGate.IsIosApp(req.Headers)), auto = UpdateConfig.AutoInstall(cfg.Get()), safeMode = cfg.Get().SafeMode.Enabled,
+        repo = cfg.Get().Updates.Repo, originalRepo = UpdateConfig.OriginalRepo, installed = UpdateService.CanUpdateAgent }));
+
+// ---------------------------------------------------------------- Safe Mode permissions (settings page, local only:
+// not on the phone's allow-lists in Lan.cs / UsbLink.cs, so the phone can never grant itself anything)
+app.MapGet("/api/safemode", (ConfigStore cfg, SafeModeGate safe) => Results.Json(new
+{
+    enabled = cfg.Get().SafeMode.Enabled,
+    version = safe.Version,
+    pending = safe.Pending(),
+    permissions = safe.List(),
+    // what may be asked for but has not been yet: every kind of data, and every shortcut as it is configured now
+    catalog = SafeModeRules.DataCatalog.Concat(cfg.Get().Shortcuts.Where(sc => sc.Id != "").Select(SafeModeRules.ForShortcut)),
+}));
+app.MapGet("/api/safemode/pending", (SafeModeGate safe) => Results.Json(new { version = safe.Version, pending = safe.Pending() }));
+app.MapPost("/api/safemode/permission", async (HttpRequest req, ConfigStore cfg, SafeModeGate safe) =>
+{
+    SafePermissionChange? body;
+    try { body = await req.ReadFromJsonAsync<SafePermissionChange>(req.HttpContext.RequestAborted); }
+    catch (JsonException) { return Results.BadRequest(new { error = "bad request" }); }
+    if (body is null || string.IsNullOrWhiteSpace(body.Id)) return Results.BadRequest(new { error = "no permission id" });
+    // a permission not stored yet must be one the agent itself describes: a kind of data or a shortcut that exists now
+    var known = SafeModeRules.DataCatalog.FirstOrDefault(d => d.Id == body.Id)
+        ?? cfg.Get().Shortcuts.Where(sc => "command:shortcut:" + sc.Id == body.Id).Select(SafeModeRules.ForShortcut).FirstOrDefault();
+    return safe.Set(body.Id, body.Granted, known) ? Results.Ok(new { ok = true, version = safe.Version }) : Results.NotFound(new { error = "unknown permission" });
+});
+app.MapDelete("/api/safemode/permission", (string id, SafeModeGate safe) =>
+    safe.Remove(id) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "unknown permission" }));
 // Settings › General: install the phone app on a phone that does not have it yet (local only).
 app.MapPost("/api/phone/install", async (UpdateService upd) =>
     await upd.InstallAppAsync() is { } error ? Results.BadRequest(new { error }) : Results.Ok(new { ok = true }));
@@ -735,6 +802,11 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 {
     var upd = sp.GetRequiredService<UpdateService>();
     var push = sp.GetRequiredService<PushStore>();
+    // Safe Mode: each kind of data goes out only with its permission (a field left out reads as "no data" on the phone)
+    var safe = sp.GetRequiredService<SafeModeGate>();
+    bool May(string data) => safe.Allow(SafeModeRules.DataOf(data), notify: false);
+    var mayMedia = May("media");
+    var mayAudio = May("audio");
     return new
     {
         update = upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null,
@@ -745,17 +817,17 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         pushVersion = push.Version,
         evSeq = push.Seq,
         events = ev is { } since ? push.Since(since).Where(e => e.Reaches(device)).ToList() : [],
-        pc = sp.GetRequiredService<SystemMonitor>().Snapshot(),
+        pc = May("system") ? sp.GetRequiredService<SystemMonitor>().Snapshot() : null,
         // the last reading only: a widget that shows the media asks for fresh ones through GET /api/media (#523)
-        media = sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()),
-        audio = sp.GetRequiredService<AudioControl>().Snapshot(),
+        media = mayMedia ? sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()) : null,
+        audio = mayAudio ? sp.GetRequiredService<AudioControl>().Snapshot() : null,
         // the playing app's own volume for Now Playing (null: no mixer session of its own, the row shows `audio`)
-        mediaAudio = sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())),
-        ping = sp.GetRequiredService<PingMonitor>().Snapshot(),
+        mediaAudio = mayMedia && mayAudio ? sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())) : null,
+        ping = May("network") ? sp.GetRequiredService<PingMonitor>().Snapshot() : null,
         rules = sp.GetRequiredService<RuleEngine>().Active(),
         rulesPaused = sp.GetRequiredService<RuleEngine>().PausedUntil(),
-        privacy = sp.GetRequiredService<PrivacyMonitor>().Snapshot(),
-        obs = sp.GetRequiredService<ObsMonitor>().Snapshot() is { Connected: true } o ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
+        privacy = May("privacy") ? sp.GetRequiredService<PrivacyMonitor>().Snapshot() : null,
+        obs = May("obs") && sp.GetRequiredService<ObsMonitor>().Snapshot() is { Connected: true } o ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
         toggles = Shortcuts.States(sp.GetRequiredService<ConfigStore>().Get(), push, sp.GetRequiredService<AudioControl>()),
         cycles = Shortcuts.CycleStates(sp.GetRequiredService<ConfigStore>().Get()),
         phoneMic = sp.GetRequiredService<PhoneMic>().PhoneState(),
@@ -1202,7 +1274,8 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
             }
             if (tickDue)
             {
-                if (tick++ % 2 == 0)
+                // Safe Mode: the AI sessions only with their permission
+                if (tick++ % 2 == 0 && app.Services.GetRequiredService<SafeModeGate>().Allow(SafeModeRules.DataOf("ai-sessions"), notify: false))
                 {
                     var work = WorkFeed.Build(sessions, gh, configStore.Get().WorkBuddy, WorkBuddyHook.InstalledCached());
                     var json = JsonSerializer.Serialize(work, opts);
@@ -1937,5 +2010,10 @@ public partial class Program
     internal static string HintOrGeneric(string error) =>
         error.Contains(KeySender.AccessibilityHint, StringComparison.Ordinal)
             ? KeySender.AccessibilityHint
+            // Safe Mode's refusal names only the shortcut's label, which the phone shows anyway
+            : error.StartsWith(Shortcuts.SafeModeRefusal, StringComparison.Ordinal) ? error
             : "The shortcut failed. The agent log on the computer has the details.";
 }
+
+/// <summary>Body of POST /api/safemode/permission (Settings › Permissions).</summary>
+internal sealed record SafePermissionChange(string Id, bool Granted);

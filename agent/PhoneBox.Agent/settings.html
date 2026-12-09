@@ -372,6 +372,8 @@ dd { margin: 0; word-break: break-all; }
 .perm-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .perm-row.blocked { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .perm-row.granted { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.perm-row.denied { opacity: .62; border-style: dashed; }
+.perm-row .perm-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .perm-row .perm-main { flex: 1; min-width: 0; }
 .perm-row .perm-label { font-weight: 600; }
 .perm-row .perm-detail { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; opacity: .8; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -1369,6 +1371,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
       <h2 data-sm="s.nav.permissions">Permissions</h2>
       <p class="lead" data-sm="s.perm.lead">Everything the phone may read from this computer and every command it may run.</p>
       <p class="safe-warn" id="permOffNote" hidden data-sm="s.perm.offNote">Safe Mode is off: nothing below is enforced right now.</p>
+      <div class="row" id="permDenyAllRow" hidden style="margin:0 0 12px"><button class="btn" type="button" id="permDenyAll" data-sm="s.perm.denyAll">Deny every request waiting for a decision</button></div>
       <div class="card">
         <h3 data-sm="s.perm.commands">Commands</h3>
         <p class="hint" style="margin:0 0 10px" data-sm="s.perm.cmdHint">Actions that run on this computer.</p>
@@ -6239,7 +6242,8 @@ async function loadPermissions() {
   const byId = new Map(data.permissions.map((p) => [p.id, p]));
   for (const c of data.catalog) if (!byId.has(c.id)) byId.set(c.id, { ...c, granted: false, blocked: 0, lastBlocked: 0, stored: false });
   for (const p of data.permissions) byId.get(p.id).stored = true;
-  const rank = (p) => (!p.granted && p.blocked > 0 ? 0 : p.granted ? 1 : 2);
+  const rank = (p) => (!p.granted && !p.denied && p.blocked > 0 ? 0 : p.granted ? 1 : p.denied ? 2 : 3);
+  $('permDenyAllRow').hidden = !data.pending;
   const all = [...byId.values()].sort((a, b) => rank(a) - rank(b) || (b.lastBlocked || 0) - (a.lastBlocked || 0)
     || permLabel(a).localeCompare(permLabel(b)));
   drawPermissions('permCommands', all.filter((p) => p.kind === 'command'));
@@ -6248,7 +6252,13 @@ async function loadPermissions() {
 
 function drawPermissions(host, list) {
   const rows = list.map((p) => {
-    const blocked = !p.granted && p.blocked > 0;
+    const blocked = !p.granted && !p.denied && p.blocked > 0;
+    const decide = async (decision) => {
+      const res = await fetch('/api/safemode/permission', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: p.id, decision }) });
+      if (!res.ok) toast((await res.json().catch(() => ({}))).error || 'Error', true);
+      loadPermissions();
+    };
     const input = h('input', { type: 'checkbox', 'aria-label': permLabel(p) });
     input.checked = !!p.granted;
     input.onchange = async () => {
@@ -6258,30 +6268,37 @@ function drawPermissions(host, list) {
           : sm('s.perm.confirmData', { label: permLabel(p) });
         if (!confirm(ask)) { input.checked = false; return; }
       }
-      const res = await fetch('/api/safemode/permission', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: p.id, granted: input.checked }) });
-      if (!res.ok) toast((await res.json().catch(() => ({}))).error || 'Error', true);
-      loadPermissions();
+      decide(input.checked ? 'allow' : 'ask');
     };
     const meta = p.granted ? sm('s.perm.allowed')
+      : p.denied ? sm('s.perm.denied')
       : blocked ? sm('s.perm.blocked', { n: p.blocked, when: new Date(p.lastBlocked).toLocaleString() })
       : sm('s.perm.notRequested');
-    const forget = p.stored && !p.granted
+    const forget = p.stored && !p.granted && !p.denied
       ? h('button', { class: 'btn sm', type: 'button', onclick: async () => {
           await fetch('/api/safemode/permission?id=' + encodeURIComponent(p.id), { method: 'DELETE' });
           loadPermissions();
         } }, sm('s.perm.forget'))
       : null;
-    return h('div', { class: 'perm-row' + (blocked ? ' blocked' : p.granted ? ' granted' : ''), 'data-perm': p.id },
+    // not allowed: deny it for good (quietly blocked from now on), or stop denying it (its requests are shown again)
+    const denyBtn = p.granted ? null : p.denied
+      ? h('button', { class: 'btn sm', type: 'button', onclick: () => decide('ask') }, sm('s.perm.undeny'))
+      : h('button', { class: 'btn sm danger', type: 'button', onclick: () => decide('deny') }, sm('s.perm.deny'));
+    return h('div', { class: 'perm-row' + (blocked ? ' blocked' : p.granted ? ' granted' : p.denied ? ' denied' : ''), 'data-perm': p.id },
       h('label', { class: 'switch' }, input, h('span')),
       h('div', { class: 'perm-main' },
         h('div', { class: 'perm-label' }, permLabel(p)),
         p.detail ? h('div', { class: 'perm-detail' }, p.detail) : null,
         h('div', { class: 'perm-meta' }, meta + ' · ' + p.id)),
-      forget);
+      h('div', { class: 'perm-actions' }, denyBtn, forget));
   });
   $(host).replaceChildren(...(rows.length ? rows : [h('p', { class: 'hint' }, sm('s.perm.empty'))]));
 }
+
+$('permDenyAll').onclick = async () => {
+  await fetch('/api/safemode/deny-pending', { method: 'POST' });
+  loadPermissions();
+};
 
 // the header's badge, and the open Permissions page, follow what the agent blocks while this page is open
 async function pollSafeMode() {

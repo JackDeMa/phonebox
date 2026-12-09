@@ -34,6 +34,11 @@ public sealed class SafePermission
     public string Label { get; set; } = "";
     public string? Detail { get; set; }
     public bool Granted { get; set; }
+    /// <summary>
+    /// Denied for good: its requests are still blocked, but quietly (no notification, no highlight, not counted as waiting
+    /// for a decision), until it is allowed or set back to "ask" in the settings.
+    /// </summary>
+    public bool Denied { get; set; }
     public long Created { get; set; }
     /// <summary>When the permission was last granted or revoked by hand.</summary>
     public long Changed { get; set; }
@@ -156,12 +161,15 @@ public sealed class SafeModeGate
                 // the label and the detail follow the configuration (a renamed shortcut, an edited command)
                 if (known.Label != request.Label || known.Detail != request.Detail || known.Key != request.Key)
                 {
-                    // a command whose content changed is a new command: a grant given to the old one does not carry over
-                    if (known.Kind == Command && known.Granted && known.Detail != request.Detail)
+                    // a command whose content changed is a new command: a grant (or a denial) given to the old one does not
+                    // carry over, so the new command is asked about again
+                    if (known.Kind == Command && (known.Granted || known.Denied) && known.Detail != request.Detail)
                     {
                         known.Granted = false;
+                        known.Denied = false;
+                        known.Blocked = 0;
                         known.Changed = _now();
-                        _log.LogWarning("Safe Mode: {Id} changed since it was allowed; it needs a new permission", request.Id);
+                        _log.LogWarning("Safe Mode: {Id} changed since it was decided; it needs a new decision", request.Id);
                     }
                     known.Label = request.Label;
                     known.Detail = request.Detail;
@@ -170,6 +178,8 @@ public sealed class SafeModeGate
                     SaveLocked(force: true);
                 }
                 if (known.Granted) return true;
+                // denied: blocked without a sound, and nothing changes that the settings page would show again
+                if (known.Denied) return false;
                 created = false;
             }
             else
@@ -221,8 +231,8 @@ public sealed class SafeModeGate
         lock (_lock)
             return _items.Values
                 .Select(Copy)
-                .OrderBy(p => p.Granted || p.Blocked == 0 ? 1 : 0)
-                .ThenByDescending(p => p.Granted || p.Blocked == 0 ? 0 : p.LastBlocked)
+                .OrderBy(p => p.Granted || p.Denied || p.Blocked == 0 ? 1 : 0)
+                .ThenByDescending(p => p.Granted || p.Denied || p.Blocked == 0 ? 0 : p.LastBlocked)
                 .ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
     }
@@ -231,7 +241,7 @@ public sealed class SafeModeGate
 
     private static SafePermission Copy(SafePermission p) => new()
     {
-        Id = p.Id, Kind = p.Kind, Key = p.Key, Label = p.Label, Detail = p.Detail, Granted = p.Granted,
+        Id = p.Id, Kind = p.Kind, Key = p.Key, Label = p.Label, Detail = p.Detail, Granted = p.Granted, Denied = p.Denied,
         Created = p.Created, Changed = p.Changed, Blocked = p.Blocked, LastBlocked = p.LastBlocked,
     };
 
@@ -240,8 +250,20 @@ public sealed class SafeModeGate
     /// catalog or the shortcuts) is added with what <paramref name="request"/> says; the blocked count starts again.
     /// </summary>
     /// <returns>False for an unknown id with no request to describe it.</returns>
-    public bool Set(string id, bool granted, SafeRequest? request = null)
+    public bool Set(string id, bool granted, SafeRequest? request = null) => Decide(id, granted ? Allowed : Ask, request);
+
+    public const string Allowed = "allow";
+    public const string Deny = "deny";
+    public const string Ask = "ask";
+
+    /// <summary>
+    /// The settings page's decision on a permission: <see cref="Allowed"/>, <see cref="Deny"/> (blocked quietly from now on)
+    /// or <see cref="Ask"/> (blocked, and every new request is shown and notified again).
+    /// </summary>
+    /// <returns>False for an unknown id with no request to describe it, or an unknown decision.</returns>
+    public bool Decide(string id, string decision, SafeRequest? request = null)
     {
+        if (decision is not (Allowed or Deny or Ask)) return false;
         lock (_lock)
         {
             if (!_items.TryGetValue(id, out var p))
@@ -250,14 +272,31 @@ public sealed class SafeModeGate
                 p = new SafePermission { Id = id, Kind = request.Kind, Key = request.Key, Label = request.Label, Detail = request.Detail, Created = _now() };
                 _items[id] = p;
             }
-            p.Granted = granted;
+            p.Granted = decision == Allowed;
+            p.Denied = decision == Deny;
             p.Changed = _now();
             p.Blocked = 0;
             Version++;
             SaveLocked(force: true);
         }
-        _log.LogInformation("Safe Mode: {Id} {State} in the settings", id, granted ? "allowed" : "revoked");
+        _log.LogInformation("Safe Mode: {Id} {State} in the settings", id, decision switch { Allowed => "allowed", Deny => "denied", _ => "set to ask" });
         return true;
+    }
+
+    /// <summary>Denies every permission whose requests are waiting for a decision (the settings page's "Deny all").</summary>
+    /// <returns>How many were denied.</returns>
+    public int DenyPending()
+    {
+        int n;
+        lock (_lock)
+        {
+            var waiting = _items.Values.Where(p => !p.Granted && !p.Denied && p.Blocked > 0).ToList();
+            foreach (var p in waiting) { p.Denied = true; p.Blocked = 0; p.Changed = _now(); }
+            n = waiting.Count;
+            if (n > 0) { Version++; SaveLocked(force: true); }
+        }
+        if (n > 0) _log.LogInformation("Safe Mode: {Count} waiting permissions denied in the settings", n);
+        return n;
     }
 
     /// <summary>Forgets a permission (it comes back, switched off, when something asks for it again).</summary>
@@ -273,7 +312,7 @@ public sealed class SafeModeGate
     }
 
     /// <summary>Blocked requests whose permission is still off: the settings page's badge.</summary>
-    public int Pending() { lock (_lock) return _items.Values.Count(p => !p.Granted && p.Blocked > 0); }
+    public int Pending() { lock (_lock) return _items.Values.Count(p => !p.Granted && !p.Denied && p.Blocked > 0); }
 }
 
 /// <summary>Which permission a request or a shortcut needs. Pure functions, so the tests can check every route.</summary>

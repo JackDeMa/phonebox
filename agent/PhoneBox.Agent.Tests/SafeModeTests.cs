@@ -203,6 +203,77 @@ public sealed class SafeModeTests : IDisposable
         Assert.Equal(["data:batteries", "data:apps"], gate.List().Select(p => p.Id));
     }
 
+    [Fact]
+    public void ADeniedPermissionIsBlockedQuietly()
+    {
+        var gate = NewGate();
+        var phone = new List<string>();
+        gate.PhoneNotifier = (_, text) => phone.Add(text);
+        var req = SafeModeRules.ForShortcut(new Shortcut { Id = "k", Label = "Copy", Cmd = "builtin:keys", Args = "ctrl+c" });
+        Assert.False(gate.Allow(req));
+        Assert.Equal(1, gate.Pending());
+        Assert.True(gate.Decide(req.Id, SafeModeGate.Deny));
+        Assert.Equal(0, gate.Pending());
+        var version = gate.Version;
+        _desktop.Clear(); phone.Clear();
+
+        for (var i = 0; i < 5; i++) { _now += SafeModeGate.NotifyEveryMs; Assert.False(gate.Allow(req)); }
+        Assert.Empty(_desktop);
+        Assert.Empty(phone);
+        Assert.Equal(0, gate.Pending());
+        Assert.Equal(0, gate.Get(req.Id)!.Blocked);
+        Assert.Equal(version, gate.Version); // nothing for the settings page to redraw
+        // it stays denied after a restart
+        Assert.True(NewGate().Get(req.Id)!.Denied);
+        Assert.False(NewGate().Allow(req));
+    }
+
+    [Fact]
+    public void ADeniedPermissionCanBeAskedAboutAgainOrAllowed()
+    {
+        var gate = NewGate();
+        var req = SafeModeRules.DataOf("clipboard");
+        Assert.True(gate.Decide(req.Id, SafeModeGate.Deny, req));
+        Assert.False(gate.Allow(req));
+        Assert.Equal(0, gate.Pending());
+        Assert.True(gate.Decide(req.Id, SafeModeGate.Ask));
+        Assert.False(gate.Allow(req));
+        Assert.Equal(1, gate.Pending()); // shown again
+        Assert.True(gate.Decide(req.Id, SafeModeGate.Allowed));
+        Assert.True(gate.Allow(req));
+        Assert.False(gate.Decide(req.Id, "maybe"));
+    }
+
+    [Fact]
+    public void DenyAllDeniesOnlyWhatIsWaiting()
+    {
+        var gate = NewGate();
+        var a = SafeModeRules.DataOf("apps");
+        var b = SafeModeRules.DataOf("batteries");
+        var c = SafeModeRules.DataOf("calendar");
+        Assert.True(gate.Set(a.Id, true, a));
+        Assert.False(gate.Allow(b));
+        Assert.False(gate.Allow(c));
+        Assert.Equal(2, gate.DenyPending());
+        Assert.True(gate.Allow(a));
+        Assert.True(gate.Get(b.Id)!.Denied);
+        Assert.True(gate.Get(c.Id)!.Denied);
+        Assert.Equal(0, gate.Pending());
+    }
+
+    [Fact]
+    public void ADeniedCommandWhoseContentChangedIsAskedAboutAgain()
+    {
+        var gate = NewGate();
+        var sc = new Shortcut { Id = "s", Label = "Tool", Cmd = "tool.exe" };
+        Assert.False(gate.Allow(SafeModeRules.ForShortcut(sc)));
+        Assert.True(gate.Decide("command:shortcut:s", SafeModeGate.Deny));
+        sc.Cmd = "other.exe";
+        Assert.False(gate.Allow(SafeModeRules.ForShortcut(sc)));
+        Assert.False(gate.Get("command:shortcut:s")!.Denied);
+        Assert.Equal(1, gate.Pending());
+    }
+
     // ------------------------------------------------------------------ shortcuts: phone, rules, macros
 
     [Fact]

@@ -484,8 +484,11 @@ app.MapPost("/api/safemode/permission", async (HttpRequest req, ConfigStore cfg,
     // a permission not stored yet must be one the agent itself describes: a kind of data or a shortcut that exists now
     var known = SafeModeRules.DataCatalog.FirstOrDefault(d => d.Id == body.Id)
         ?? cfg.Get().Shortcuts.Where(sc => "command:shortcut:" + sc.Id == body.Id).Select(SafeModeRules.ForShortcut).FirstOrDefault();
-    return safe.Set(body.Id, body.Granted, known) ? Results.Ok(new { ok = true, version = safe.Version }) : Results.NotFound(new { error = "unknown permission" });
+    // "decision" (allow, deny, ask) from this page; "granted" alone from an older page
+    var decision = body.Decision ?? (body.Granted ? SafeModeGate.Allowed : SafeModeGate.Ask);
+    return safe.Decide(body.Id, decision, known) ? Results.Ok(new { ok = true, version = safe.Version }) : Results.NotFound(new { error = "unknown permission" });
 });
+app.MapPost("/api/safemode/deny-pending", (SafeModeGate safe) => Results.Ok(new { denied = safe.DenyPending(), version = safe.Version }));
 app.MapDelete("/api/safemode/permission", (string id, SafeModeGate safe) =>
     safe.Remove(id) ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "unknown permission" }));
 // Settings › General: install the phone app on a phone that does not have it yet (local only).
@@ -2022,4 +2025,4 @@ public partial class Program
 }
 
 /// <summary>Body of POST /api/safemode/permission (Settings › Permissions).</summary>
-internal sealed record SafePermissionChange(string Id, bool Granted);
+internal sealed record SafePermissionChange(string Id, bool Granted, string? Decision = null);

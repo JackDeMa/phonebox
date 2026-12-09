@@ -18,7 +18,7 @@ window.PhoneBoxSafeModeText = {
     "s.upd.sourceCustom": "Another GitHub repository (a fork)",
     "s.upd.repoLabel": "Repository (owner/name)",
     "s.upd.repoHint": "Updates are the releases published in that repository, checked against their SHA256SUMS. A branch has no installable builds of its own: to install from a branch, publish a release built from it in your fork (the fork's release workflow), then name the fork here.",
-    "s.perm.lead": "Everything the phone may read from this computer and every command it may run. Switch a permission on to allow it, off to revoke it. Requests that were blocked are highlighted at the top.",
+    "s.perm.lead": "Everything the phone may read from this computer and every command it may run. Switch a permission on to allow it, off to revoke it. Requests that were blocked are highlighted at the top; Deny blocks one for good without notifications or highlights.",
     "s.perm.offNote": "Safe Mode is off (Settings › General): nothing below is enforced right now.",
     "s.perm.data": "Access to data",
     "s.perm.commands": "Commands",
@@ -63,7 +63,11 @@ window.PhoneBoxSafeModeText = {
     "sm.data.trello": "Trello cards",
     "sm.data.home-assistant": "Home Assistant states",
     "sm.data.mqtt": "MQTT connection state",
-    "sm.data.task-output": "Output of Control Deck tasks"
+    "sm.data.task-output": "Output of Control Deck tasks",
+    "s.perm.deny": "Deny",
+    "s.perm.undeny": "Stop denying",
+    "s.perm.denied": "Denied: its requests are blocked quietly",
+    "s.perm.denyAll": "Deny every request waiting for a decision"
   },
   "it": {
     "s.nav.permissions": "Permessi",
@@ -81,7 +85,7 @@ window.PhoneBoxSafeModeText = {
     "s.upd.sourceCustom": "Un altro repository GitHub (un fork)",
     "s.upd.repoLabel": "Repository (proprietario/nome)",
     "s.upd.repoHint": "Gli aggiornamenti sono le release pubblicate in quel repository, verificate con i loro SHA256SUMS. Un branch non ha versioni installabili proprie: per installare da un branch, pubblica nel tuo fork una release compilata da quel branch (con il workflow di release del fork) e indica qui il fork.",
-    "s.perm.lead": "Tutto ciò che il telefono può leggere da questo computer e ogni comando che può eseguire. Attiva un permesso per concederlo, disattivalo per revocarlo. Le richieste bloccate sono evidenziate in cima.",
+    "s.perm.lead": "Tutto ciò che il telefono può leggere da questo computer e ogni comando che può eseguire. Attiva un permesso per concederlo, disattivalo per revocarlo. Le richieste bloccate sono evidenziate in cima; «Nega» le blocca definitivamente, senza notifiche né evidenziazioni.",
     "s.perm.offNote": "La Safe Mode è disattivata (Impostazioni › Generale): in questo momento i permessi qui sotto non vengono applicati.",
     "s.perm.data": "Accesso ai dati",
     "s.perm.commands": "Comandi",
@@ -148,7 +152,11 @@ window.PhoneBoxSafeModeText = {
     "sm.cmd.aiApprovals": "Rispondere alle richieste di permesso degli agenti AI",
     "sm.cmd.discord": "Controllare Discord",
     "sm.cmd.openLink": "Aprire link sul computer",
-    "sm.cmd.rulesPause": "Mettere in pausa le regole"
+    "sm.cmd.rulesPause": "Mettere in pausa le regole",
+    "s.perm.deny": "Nega",
+    "s.perm.undeny": "Non negare più",
+    "s.perm.denied": "Negato: le richieste vengono bloccate in silenzio",
+    "s.perm.denyAll": "Nega tutte le richieste in attesa"
   },
   "vi": {
     "s.nav.permissions": "Quyền",
@@ -166,7 +174,7 @@ window.PhoneBoxSafeModeText = {
     "s.upd.sourceCustom": "Một kho GitHub khác (bản fork)",
     "s.upd.repoLabel": "Kho mã (chủ sở hữu/tên)",
     "s.upd.repoHint": "Bản cập nhật là các bản phát hành được công bố trong kho đó, được kiểm tra với SHA256SUMS của chúng. Một nhánh không có bản dựng cài đặt được riêng: để cài từ một nhánh, hãy công bố trong bản fork của bạn một bản phát hành được dựng từ nhánh đó (bằng quy trình phát hành của bản fork), rồi ghi tên bản fork ở đây.",
-    "s.perm.lead": "Mọi thứ điện thoại được phép đọc từ máy tính này và mọi lệnh nó được phép chạy. Bật một quyền để cho phép, tắt để thu hồi. Các yêu cầu bị chặn được tô sáng ở trên cùng.",
+    "s.perm.lead": "Mọi thứ điện thoại được phép đọc từ máy tính này và mọi lệnh nó được phép chạy. Bật một quyền để cho phép, tắt để thu hồi. Các yêu cầu bị chặn được tô sáng ở trên cùng; Từ chối sẽ chặn hẳn một yêu cầu, không thông báo và không tô sáng.",
     "s.perm.offNote": "Chế độ an toàn đang tắt (Cài đặt › Chung): hiện không quyền nào dưới đây được áp dụng.",
     "s.perm.data": "Truy cập dữ liệu",
     "s.perm.commands": "Lệnh",
@@ -179,6 +187,10 @@ window.PhoneBoxSafeModeText = {
     "s.perm.empty": "Chưa có gì.",
     "s.perm.confirmCmd": "Cho phép lệnh này?\n\n{label}\n{detail}\n\nĐiện thoại (và bất kỳ ai cầm nó) sẽ có thể chạy lệnh này trên máy tính bất cứ lúc nào, và các quy tắc cũng như macro cũng có thể chạy nó. Nếu nội dung lệnh thay đổi sau này, cần cấp quyền mới.",
     "s.perm.confirmData": "Cho phép điện thoại đọc thông tin này?\n\n{label}",
-    "s.perm.newBlocked": "Chế độ an toàn đã chặn: {label}"
+    "s.perm.newBlocked": "Chế độ an toàn đã chặn: {label}",
+    "s.perm.deny": "Từ chối",
+    "s.perm.undeny": "Thôi từ chối",
+    "s.perm.denied": "Đã từ chối: các yêu cầu bị chặn một cách im lặng",
+    "s.perm.denyAll": "Từ chối mọi yêu cầu đang chờ quyết định"
   }
 };
